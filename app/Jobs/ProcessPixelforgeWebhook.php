@@ -2,10 +2,13 @@
 
 namespace App\Jobs;
 
+use App\Actions\ImageGeneration\CalculateGenerationCost;
 use App\Enums\Status;
+use App\Models\CreditWallet;
 use App\Models\ImageGeneration;
 use App\Models\WebhookEvent;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -31,56 +34,70 @@ class ProcessPixelforgeWebhook implements ShouldQueue
             return;
         }
 
-        /** @var array{id?: string, type?: string, data?: array{object?: array<string, mixed>}} $event */
-        $event = $this->webhookEvent->payload ?? [];
-        $object = $event['data']['object'] ?? [];
-        $providerId = $object['id'] ?? null;
+        $payload = $this->webhookEvent->payload;
+        $eventType = $this->webhookEvent->type;
+        $object = $payload['data']['object'] ?? null;
 
-        if (! is_string($providerId) || $providerId === '') {
-            $this->markProcessed();
+        if (! is_array($object) || empty($object['id'])) {
+            $this->webhookEvent->update(['processed_at' => now()]);
 
             return;
         }
 
-        $generation = ImageGeneration::where('provider_id', $providerId)->first();
+        $generationId = $object['metadata']['generation_id'] ?? null;
 
-        // Pixelforge can deliver a webhook before POST /v1/generations returns and saves provider_id.
-        // Release the job back to the queue briefly so the creation request can finish committing.
-        if (! $generation) {
+        $generationExists = ImageGeneration::lockForUpdate()
+            ->when(
+                $generationId !== null,
+                fn ($query) => $query->where('id', $generationId),
+                fn ($query) => $query->where('provider_id', $object['id']),
+            )
+            ->exists();
+
+        if (! $generationExists) {
             if ($this->attempts() < $this->tries) {
                 $this->release(2);
-
-                return;
             }
 
             return;
         }
 
-        // Guard against out-of-order webhooks: never move back from a terminal state.
-        if ($generation->status->isTerminal()) {
-            $this->markProcessed();
+        DB::transaction(function () use ($eventType, $object, $generationId): void {
 
-            return;
-        }
+            /** @var ImageGeneration|null $generation */
+            $generation = ImageGeneration::lockForUpdate()
+                ->when(
+                    $generationId !== null,
+                    fn ($query) => $query->where('id', $generationId),
+                    fn ($query) => $query->where('provider_id', $object['id']),
+                )
+                ->first();
 
-        match ($this->webhookEvent->type) {
-            'generation.processing' => $this->handleProcessing($generation, $object),
-            'generation.succeeded' => $this->handleSucceeded($generation, $object),
-            'generation.failed' => $this->handleFailed($generation, $object),
-            default => $this->markProcessed(),
-        };
-    }
+            // Never move backwards from a terminal state (handles out-of-order webhooks)
+            if ($generation->status->isTerminal()) {
+                $this->markProcessed();
 
-    /**
-     * @param  array<string, mixed>  $object
-     */
-    protected function handleProcessing(ImageGeneration $generation, array $object): void
-    {
-        DB::transaction(function () use ($generation, $object): void {
-            $generation->update([
-                'status' => Status::Processing,
-                'provider_response' => $object,
-            ]);
+                return;
+            }
+
+            match ($eventType) {
+                'generation.processing' => $generation->update([
+                    'provider_id' => $generation->provider_id ?? $object['id'],
+                    'status' => Status::Processing,
+                    'provider_response' => $object,
+                ]),
+
+                'generation.failed' => $generation->update([
+                    'provider_id' => $generation->provider_id ?? $object['id'],
+                    'status' => Status::Failed,
+                    'provider_error' => $object['error'] ?? null,
+                    'provider_response' => $object,
+                ]),
+
+                'generation.succeeded' => $this->handleSucceeded($generation, $object),
+
+                default => null,
+            };
 
             $this->markProcessed();
         });
@@ -91,6 +108,13 @@ class ProcessPixelforgeWebhook implements ShouldQueue
      */
     protected function handleSucceeded(ImageGeneration $generation, array $object): void
     {
+        // Bail out early before downloading if already billed/succeeded
+        if ($generation->user_cost !== null || $generation->status->isTerminal()) {
+            $this->markProcessed();
+
+            return;
+        }
+
         $remoteUrl = is_string($object['image_url'] ?? null) ? $object['image_url'] : null;
         $storedUrl = null;
         $disk = $this->resolveAvailableDisk();
@@ -98,35 +122,62 @@ class ProcessPixelforgeWebhook implements ShouldQueue
         // Download the PNG outside the DB transaction if a persistent disk is available.
         if (! empty($disk) && ! empty($remoteUrl)) {
             try {
-                // Remove ->throw() so 404/500 responses don't throw an exception
                 $response = Http::timeout(30)->get($remoteUrl);
 
                 if ($response->successful()) {
                     $path = "generations/{$generation->ulid}.png";
 
+                    /** @var FilesystemAdapter $storage */
+                    $storage = Storage::disk($disk);
+
                     if (Storage::disk($disk)->put($path, $response->body())) {
-                        $storedUrl = url(Storage::disk($disk)->url($path));
+                        $storedUrl = url($storage->url($path));
                     }
                 }
             } catch (ConnectionException) {
-                // Still catch network/timeout errors so the job gracefully falls back to $remoteUrl
+                // Gracefully fall back to $remoteUrl on network/timeout errors
             }
         }
 
         DB::transaction(function () use ($generation, $object, $remoteUrl, $storedUrl): void {
-            $providerCost = $this->calculateProviderCost($object);
-            $userCost = $this->calculateUserCost($providerCost);
+            // Re-lock inside the transaction to prevent race conditions on concurrent retries
+            $lockedGeneration = ImageGeneration::lockForUpdate()->find($generation->id);
 
-            $generation->update([
+            if (! $lockedGeneration || $lockedGeneration->user_cost !== null) {
+                $this->markProcessed();
+
+                return;
+            }
+
+            $costs = CalculateGenerationCost::make()->actual(
+                usage: array_key_exists('usage', $object) ? $object['usage'] : [],
+                rates: array_key_exists('rates', $object) ? $object['rates'] : [],
+            );
+
+            $lockedGeneration->update([
                 'status' => Status::Succeeded,
                 'image_url' => $storedUrl ?? $remoteUrl,
                 'image_url_expires_at' => $storedUrl !== null
                     ? null
                     : ($object['image_url_expires_at'] ?? null),
-                'provider_cost' => $providerCost,
-                'user_cost' => $userCost,
+                'provider_cost' => $costs['provider_cost'],
+                'user_cost' => $costs['user_cost'],
                 'provider_response' => $object,
             ]);
+
+            $billedAmount = (float) $costs['user_cost'];
+
+            if ($billedAmount > 0) {
+                $wallet = CreditWallet::lockForUpdate()
+                    ->where('user_id', $lockedGeneration->user_id)
+                    ->first();
+
+                if ($wallet) {
+                    $deduction = min($wallet->balance, $billedAmount);
+                    $wallet->balance -= $deduction;
+                    $wallet->save();
+                }
+            }
 
             $this->markProcessed();
         });
@@ -169,60 +220,10 @@ class ProcessPixelforgeWebhook implements ShouldQueue
         return $disk;
     }
 
-    /**
-     * @param  array<string, mixed>  $object
-     */
-    protected function handleFailed(ImageGeneration $generation, array $object): void
-    {
-        DB::transaction(function () use ($generation, $object): void {
-            $generation->update([
-                'status' => Status::Failed,
-                'provider_error' => $object['error'] ?? null,
-                'provider_response' => $object,
-            ]);
-
-            $this->markProcessed();
-        });
-    }
-
     protected function markProcessed(): void
     {
         $this->webhookEvent->update([
             'processed_at' => now(),
         ]);
-    }
-
-    /**
-     * Calculate exact USD string (9 decimal places) using bcmath to avoid float drift.
-     *
-     * @param  array<string, mixed>  $object
-     */
-    protected function calculateProviderCost(array $object): string
-    {
-        /** @var array<string, int|string> $usage */
-        $usage = is_array($object['usage'] ?? null) ? $object['usage'] : [];
-        /** @var array<string, string> $rates */
-        $rates = is_array($object['rates'] ?? null) ? $object['rates'] : [];
-
-        $types = ['input_text_tokens', 'input_image_tokens', 'output_tokens', 'reasoning_tokens'];
-        $totalPerMillion = '0';
-
-        foreach ($types as $type) {
-            $tokens = (string) ((int) ($usage[$type] ?? 0));
-            $rate = is_numeric($rates[$type] ?? null) ? (string) $rates[$type] : '0';
-
-            // Multiply tokens * rate at the provided unit (USD per 1M tokens)
-            $lineTotal = bcmul($tokens, $rate, 9);
-            $totalPerMillion = bcadd($totalPerMillion, $lineTotal, 9);
-        }
-
-        // Divide by 1,000,000 with exact 9-decimal-place scale
-        return bcdiv($totalPerMillion, '1000000', 9);
-    }
-
-    protected function calculateUserCost(string $providerCost): string
-    {
-        // Add 25% markup (provider_cost * 1.25)
-        return bcmul($providerCost, '1.25', 9);
     }
 }

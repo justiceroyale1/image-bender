@@ -4,6 +4,7 @@ namespace App\Services\ImageGeneration;
 
 use App\Contracts\ImageGenerator;
 use App\Data\ImageGeneration\GenerationData;
+use App\Data\ImageGeneration\PricingData;
 use App\Data\ImageGeneration\UsageBucketData;
 use App\Data\ImageGeneration\UsageData;
 use App\Enums\Quality;
@@ -150,7 +151,8 @@ class MockImageGenerator implements ImageGenerator
                 $inputImage,
                 $output,
                 $reasoning,
-                $generation->rates !== [] ? $generation->rates : self::DEFAULT_RATES,
+                is_array($generation->rates)
+                    ? $generation->rates : self::DEFAULT_RATES,
             );
 
             $storedByDate[$utcDate]['generations']++;
@@ -158,7 +160,10 @@ class MockImageGenerator implements ImageGenerator
             $storedByDate[$utcDate]['input_image'] += $inputImage;
             $storedByDate[$utcDate]['output'] += $output;
             $storedByDate[$utcDate]['reasoning'] += $reasoning;
-            $storedByDate[$utcDate]['cost_usd'] = bcadd($storedByDate[$utcDate]['cost_usd'], $generationCost, 9);
+            $storedByDate[$utcDate]['cost_usd'] = bcadd(
+                to_numeric_string($storedByDate[$utcDate]['cost_usd']),
+                to_numeric_string($generationCost), 9
+            );
         }
 
         $days = [];
@@ -215,7 +220,7 @@ class MockImageGenerator implements ImageGenerator
             $totalInputImage += $bucket['input_image'];
             $totalOutput += $bucket['output'];
             $totalReasoning += $bucket['reasoning'];
-            $totalCostUsd = bcadd($totalCostUsd, $bucket['cost_usd'], 9);
+            $totalCostUsd = bcadd(to_numeric_string($totalCostUsd), to_numeric_string($bucket['cost_usd']), 9);
 
             $days[] = new UsageBucketData(
                 date: $dateString,
@@ -254,10 +259,10 @@ class MockImageGenerator implements ImageGenerator
         int $reasoningTokens,
         array $rates,
     ): string {
-        $textCost = bcmul((string) $inputTextTokens, $rates['input_text_tokens'], 9);
-        $imageCost = bcmul((string) $inputImageTokens, $rates['input_image_tokens'], 9);
-        $outputCost = bcmul((string) $outputTokens, $rates['output_tokens'], 9);
-        $reasoningCost = bcmul((string) $reasoningTokens, $rates['reasoning_tokens'], 9);
+        $textCost = bcmul(to_numeric_string($inputTextTokens), to_numeric_string($rates['input_text_tokens']), 9);
+        $imageCost = bcmul(to_numeric_string($inputImageTokens), to_numeric_string($rates['input_image_tokens']), 9);
+        $outputCost = bcmul(to_numeric_string($outputTokens), to_numeric_string($rates['output_tokens']), 9);
+        $reasoningCost = bcmul(to_numeric_string($reasoningTokens), to_numeric_string($rates['reasoning_tokens']), 9);
 
         $costPerMillion = bcadd(
             bcadd($textCost, $imageCost, 9),
@@ -266,5 +271,46 @@ class MockImageGenerator implements ImageGenerator
         );
 
         return bcdiv($costPerMillion, '1000000', 9);
+    }
+
+    public function pricing(): PricingData
+    {
+        return PricingData::fromArray([
+            'currency' => 'USD',
+            'unit' => 'per_1m_tokens',
+            'rates' => [
+                'input_text_tokens' => '5.00',
+                'input_image_tokens' => '10.00',
+                'output_tokens' => '40.00',
+                'reasoning_tokens' => '15.00',
+            ],
+            'tokens' => [
+                'characters_per_text_token' => 4,
+                'text_token_variance' => 1.15,
+                'per_reference_image' => 256,
+                'output' => [
+                    Quality::Low->value => [
+                        Size::Square->value => 272,
+                        Size::Landscape->value => 408,
+                        Size::Portrait->value => 408,
+                    ],
+                    Quality::Medium->value => [
+                        Size::Square->value => 1056,
+                        Size::Landscape->value => 1584,
+                        Size::Portrait->value => 1584,
+                    ],
+                    Quality::High->value => [
+                        Size::Square->value => 4160,
+                        Size::Landscape->value => 6240,
+                        Size::Portrait->value => 6240,
+                    ],
+                ],
+                'reasoning' => [
+                    Quality::Low->value => ['min' => 0, 'max' => 128],
+                    Quality::Medium->value => ['min' => 128, 'max' => 512],
+                    Quality::High->value => ['min' => 512, 'max' => 2048],
+                ],
+            ],
+        ]);
     }
 }

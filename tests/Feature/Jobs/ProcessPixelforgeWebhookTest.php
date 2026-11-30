@@ -3,6 +3,7 @@
 
 use App\Enums\Status;
 use App\Jobs\ProcessPixelforgeWebhook;
+use App\Models\CreditWallet;
 use App\Models\ImageGeneration;
 use App\Models\WebhookEvent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -601,3 +602,170 @@ describe('generation creation race condition', function (): void {
         expect($event->processed_at)->toBeNull();
     });
 });
+
+describe('credit wallet billing on generation.succeeded', function (): void {
+    test('deducts user_cost from the user credit wallet when generation succeeds', function (): void {
+        $generation = createImageGeneration();
+        $wallet = CreditWallet::factory()->create([
+            'user_id' => $generation->user_id,
+            'balance' => 10.000000000,
+        ]);
+
+        $event = createPixelforgeWebhookEvent(
+            'generation.succeeded',
+            [
+                'id' => $generation->provider_id,
+                'image_url' => 'https://pixelforge.test',
+                'usage' => webhookUsage([
+                    'input_text_tokens' => 1000000,
+                    'output_tokens' => 1000000,
+                ]),
+                'rates' => webhookRates([
+                    'input_text_tokens' => '1.00',
+                    'output_tokens' => '1.00',
+                ]),
+            ]
+        );
+
+        processPixelforgeWebhook($event);
+
+        $generation->refresh();
+        $wallet->refresh();
+
+        $expectedDeduction = (float) $generation->user_cost;
+
+        expect($expectedDeduction)->toBeGreaterThan(0)
+            ->and($wallet->balance)->toEqualWithDelta(10.0 - $expectedDeduction, 0.000000001)
+            ->and($generation->status)->toBe(Status::Succeeded);
+    });
+
+    test('caps wallet deduction at available balance so balance never goes negative', function (): void {
+        $generation = createImageGeneration();
+        $wallet = CreditWallet::factory()->create([
+            'user_id' => $generation->user_id,
+            'balance' => 0.100000000, // Less than the actual cost below
+        ]);
+
+        $event = createPixelforgeWebhookEvent(
+            'generation.succeeded',
+            [
+                'id' => $generation->provider_id,
+                'image_url' => 'https://pixelforge.test',
+                'usage' => webhookUsage([
+                    'input_text_tokens' => 1000000,
+                    'output_tokens' => 1000000,
+                ]),
+                'rates' => webhookRates([
+                    'input_text_tokens' => '5.00',
+                    'output_tokens' => '5.00',
+                ]),
+            ]
+        );
+
+        processPixelforgeWebhook($event);
+
+        $generation->refresh();
+        $wallet->refresh();
+
+        expect((float) $generation->user_cost)->toBeGreaterThan(0.10)
+            ->and((float) $wallet->balance)->toBe(0.0)
+            ->and($generation->status)->toBe(Status::Succeeded);
+    });
+
+    test('does not double charge the wallet if generation.succeeded webhook is delivered twice', function (): void {
+        $generation = createImageGeneration();
+        $wallet = CreditWallet::factory()->create([
+            'user_id' => $generation->user_id,
+            'balance' => 10.000000000,
+        ]);
+
+        $payload = [
+            'id' => $generation->provider_id,
+            'image_url' => 'https://pixelforge.test',
+            'usage' => webhookUsage([
+                'input_text_tokens' => 1000000,
+            ]),
+            'rates' => webhookRates(['input_text_tokens' => '2.00']),
+        ];
+
+        $firstEvent = createPixelforgeWebhookEvent('generation.succeeded', $payload, 'evt_test_1');
+        $secondEvent = createPixelforgeWebhookEvent('generation.succeeded', $payload, 'evt_test_2');
+
+        processPixelforgeWebhook($firstEvent);
+        $balanceAfterFirst = (float) $wallet->fresh()->balance;
+
+        processPixelforgeWebhook($secondEvent);
+        $balanceAfterSecond = (float) $wallet->fresh()->balance;
+
+        expect($balanceAfterFirst)->toBeLessThan(10.0)
+            ->and($balanceAfterSecond)->toBe($balanceAfterFirst)
+            ->and($secondEvent->fresh()->processed_at)->not->toBeNull();
+    });
+
+    test('does not deduct from wallet when calculated user_cost is zero', function (): void {
+        $generation = createImageGeneration();
+        $wallet = CreditWallet::factory()->create([
+            'user_id' => $generation->user_id,
+            'balance' => 5.000000000,
+        ]);
+
+        $event = createPixelforgeWebhookEvent(
+            'generation.succeeded',
+            [
+                'id' => $generation->provider_id,
+                'image_url' => 'https://pixelforge.test',
+                'usage' => webhookUsage([
+                    'input_text_tokens' => 0,
+                ]),
+                'rates' => webhookRates(['input_text_tokens' => '1.00']),
+            ]
+        );
+
+        processPixelforgeWebhook($event);
+
+        expect((float) $generation->fresh()->user_cost)->toBe(0.0)
+            ->and((float) $wallet->fresh()->balance)->toBe(5.0);
+    });
+
+    test('completes generation gracefully even if user has no credit wallet record', function (): void {
+        $generation = createImageGeneration();
+        // Deliberately omit CreditWallet::factory()->create(...)
+
+        $event = createPixelforgeWebhookEvent(
+            'generation.succeeded',
+            [
+                'id' => $generation->provider_id,
+                'image_url' => 'https://pixelforge.test',
+                'usage' => webhookUsage([
+                    'input_text_tokens' => 1000000,
+                ]),
+                'rates' => webhookRates(['input_text_tokens' => '1.00']),
+            ]
+        );
+
+        processPixelforgeWebhook($event);
+
+        expect($generation->fresh()->status)->toBe(Status::Succeeded)
+            ->and($event->fresh()->processed_at)->not->toBeNull();
+    });
+});
+
+function webhookRates(array $overrides = []): array
+{
+    return array_merge([
+        'input_text_tokens' => '1.00',
+        'input_image_tokens' => '1.00',
+        'output_tokens' => '1.00',
+        'reasoning_tokens' => '1.00',
+    ], $overrides);
+}
+
+function webhookUsage(array $overrides = []): array
+{
+    return array_merge([
+        'input_text_tokens' => 0,
+        'input_image_tokens' => 0,
+        'output_tokens' => 0,
+        'reasoning_tokens' => 0,
+    ], $overrides);
+}

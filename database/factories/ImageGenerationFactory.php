@@ -20,7 +20,7 @@ class ImageGenerationFactory extends Factory
     /**
      * Define the model's default state.
      *
-     * @return array<string, mixed>
+     * @return array<model-property<ImageGeneration>, mixed>
      */
     public function definition(): array
     {

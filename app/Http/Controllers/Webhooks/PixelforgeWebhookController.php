@@ -26,9 +26,11 @@ class PixelforgeWebhookController
         $secret = is_string($rawSecret) ? $rawSecret : '';
         $expected = hash_hmac('sha256', "{$timestamp}.{$payload}", $secret);
 
-        if ($secret === '' || ! hash_equals($expected, $signature['v1'] ?? '') || abs(now()->timestamp - $timestamp) > 300) {
-            abort(400, 'Invalid Pixelforge signature.');
-        }
+        $isValid = $secret !== ''
+            && hash_equals($expected, $signature['v1'] ?? '')
+            && abs(time() - $timestamp) <= 300;
+
+        abort_unless($isValid, 400, 'Invalid Pixelforge signature.');
 
         /** @var array{id?: string, type?: string, data?: array{object?: array<string, mixed>}}|null $event */
         $event = json_decode($payload, true);

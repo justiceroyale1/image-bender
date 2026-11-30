@@ -48,7 +48,12 @@ final readonly class UsageData implements JsonSerializable
     }
 
     /**
-     * @return array<string, mixed[]|string>
+     * @return array{
+     *     start_date: string,
+     *     end_date: string,
+     *     data: array<int, array<string, int|string>>,
+     *     total: array<string, int|string>
+     * }
      */
     public function toArray(): array
     {
@@ -60,6 +65,14 @@ final readonly class UsageData implements JsonSerializable
         ];
     }
 
+    /**
+     * @return array{
+     *     start_date: string,
+     *     end_date: string,
+     *     data: array<int, array<string, int|string>>,
+     *     total: array<string, int|string>
+     * }
+     */
     public function jsonSerialize(): array
     {
         return $this->toArray();

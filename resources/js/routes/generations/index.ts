@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\NewImageGenerationPageController::__invoke
-* @see app/Http/Controllers/NewImageGenerationPageController.php:10
+* @see app/Http/Controllers/NewImageGenerationPageController.php:12
 * @route '/generations/new'
 */
 export const create = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ create.definition = {
 
 /**
 * @see \App\Http\Controllers\NewImageGenerationPageController::__invoke
-* @see app/Http/Controllers/NewImageGenerationPageController.php:10
+* @see app/Http/Controllers/NewImageGenerationPageController.php:12
 * @route '/generations/new'
 */
 create.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ create.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\NewImageGenerationPageController::__invoke
-* @see app/Http/Controllers/NewImageGenerationPageController.php:10
+* @see app/Http/Controllers/NewImageGenerationPageController.php:12
 * @route '/generations/new'
 */
 create.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ create.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\NewImageGenerationPageController::__invoke
-* @see app/Http/Controllers/NewImageGenerationPageController.php:10
+* @see app/Http/Controllers/NewImageGenerationPageController.php:12
 * @route '/generations/new'
 */
 create.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ create.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\NewImageGenerationPageController::__invoke
-* @see app/Http/Controllers/NewImageGenerationPageController.php:10
+* @see app/Http/Controllers/NewImageGenerationPageController.php:12
 * @route '/generations/new'
 */
 const createForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -55,7 +55,7 @@ const createForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => 
 
 /**
 * @see \App\Http\Controllers\NewImageGenerationPageController::__invoke
-* @see app/Http/Controllers/NewImageGenerationPageController.php:10
+* @see app/Http/Controllers/NewImageGenerationPageController.php:12
 * @route '/generations/new'
 */
 createForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -65,7 +65,7 @@ createForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\NewImageGenerationPageController::__invoke
-* @see app/Http/Controllers/NewImageGenerationPageController.php:10
+* @see app/Http/Controllers/NewImageGenerationPageController.php:12
 * @route '/generations/new'
 */
 createForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -82,7 +82,7 @@ create.form = createForm
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::store
-* @see app/Http/Controllers/ImageGenerationController.php:28
+* @see app/Http/Controllers/ImageGenerationController.php:30
 * @route '/generations'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -97,7 +97,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::store
-* @see app/Http/Controllers/ImageGenerationController.php:28
+* @see app/Http/Controllers/ImageGenerationController.php:30
 * @route '/generations'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -106,7 +106,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::store
-* @see app/Http/Controllers/ImageGenerationController.php:28
+* @see app/Http/Controllers/ImageGenerationController.php:30
 * @route '/generations'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -116,7 +116,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::store
-* @see app/Http/Controllers/ImageGenerationController.php:28
+* @see app/Http/Controllers/ImageGenerationController.php:30
 * @route '/generations'
 */
 const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -126,7 +126,7 @@ const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => 
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::store
-* @see app/Http/Controllers/ImageGenerationController.php:28
+* @see app/Http/Controllers/ImageGenerationController.php:30
 * @route '/generations'
 */
 storeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -138,7 +138,7 @@ store.form = storeForm
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::show
-* @see app/Http/Controllers/ImageGenerationController.php:37
+* @see app/Http/Controllers/ImageGenerationController.php:42
 * @route '/generations/{generation}'
 */
 export const show = (args: { generation: string | { ulid: string } } | [generation: string | { ulid: string } ] | string | { ulid: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::show
-* @see app/Http/Controllers/ImageGenerationController.php:37
+* @see app/Http/Controllers/ImageGenerationController.php:42
 * @route '/generations/{generation}'
 */
 show.url = (args: { generation: string | { ulid: string } } | [generation: string | { ulid: string } ] | string | { ulid: string }, options?: RouteQueryOptions) => {
@@ -186,7 +186,7 @@ show.url = (args: { generation: string | { ulid: string } } | [generation: strin
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::show
-* @see app/Http/Controllers/ImageGenerationController.php:37
+* @see app/Http/Controllers/ImageGenerationController.php:42
 * @route '/generations/{generation}'
 */
 show.get = (args: { generation: string | { ulid: string } } | [generation: string | { ulid: string } ] | string | { ulid: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -196,7 +196,7 @@ show.get = (args: { generation: string | { ulid: string } } | [generation: strin
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::show
-* @see app/Http/Controllers/ImageGenerationController.php:37
+* @see app/Http/Controllers/ImageGenerationController.php:42
 * @route '/generations/{generation}'
 */
 show.head = (args: { generation: string | { ulid: string } } | [generation: string | { ulid: string } ] | string | { ulid: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -206,7 +206,7 @@ show.head = (args: { generation: string | { ulid: string } } | [generation: stri
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::show
-* @see app/Http/Controllers/ImageGenerationController.php:37
+* @see app/Http/Controllers/ImageGenerationController.php:42
 * @route '/generations/{generation}'
 */
 const showForm = (args: { generation: string | { ulid: string } } | [generation: string | { ulid: string } ] | string | { ulid: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -216,7 +216,7 @@ const showForm = (args: { generation: string | { ulid: string } } | [generation:
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::show
-* @see app/Http/Controllers/ImageGenerationController.php:37
+* @see app/Http/Controllers/ImageGenerationController.php:42
 * @route '/generations/{generation}'
 */
 showForm.get = (args: { generation: string | { ulid: string } } | [generation: string | { ulid: string } ] | string | { ulid: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -226,7 +226,7 @@ showForm.get = (args: { generation: string | { ulid: string } } | [generation: s
 
 /**
 * @see \App\Http\Controllers\ImageGenerationController::show
-* @see app/Http/Controllers/ImageGenerationController.php:37
+* @see app/Http/Controllers/ImageGenerationController.php:42
 * @route '/generations/{generation}'
 */
 showForm.head = (args: { generation: string | { ulid: string } } | [generation: string | { ulid: string } ] | string | { ulid: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

@@ -4,6 +4,7 @@ namespace App\Services\ImageGeneration;
 
 use App\Contracts\ImageGenerator;
 use App\Data\ImageGeneration\GenerationData;
+use App\Data\ImageGeneration\PricingData;
 use App\Data\ImageGeneration\UsageData;
 use App\Models\ImageGeneration;
 use Illuminate\Http\Client\PendingRequest;
@@ -63,6 +64,20 @@ class PixelforgeImageGenerator implements ImageGenerator
             ->throw();
 
         return GenerationData::fromArray($response->json());
+    }
+
+    public function pricing(): PricingData
+    {
+        $cacheKey = 'pixelforge:pricing:'.hash('xxh128', $this->baseUrl);
+
+        $payload = Cache::remember($cacheKey, now()->addHour(), fn (): array => Http::baseUrl($this->baseUrl)
+            ->acceptJson()
+            ->timeout(15)
+            ->get('/pricing')
+            ->throw()
+            ->json());
+
+        return PricingData::fromArray($payload);
     }
 
     protected function client(): PendingRequest

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Jobs;
 
 use App\Contracts\ImageGenerator;
@@ -33,7 +35,7 @@ class SubmitImageGeneration implements ShouldBeUnique, ShouldQueue
             // Reload fresh state from DB; abort if already submitted or terminal
             $this->generation->refresh();
 
-            if ($this->generation->provider_id !== null || $this->generation->status?->isTerminal()) {
+            if ($this->generation->provider_id !== null || $this->generation->status->isTerminal()) {
                 return;
             }
 
@@ -44,13 +46,13 @@ class SubmitImageGeneration implements ShouldBeUnique, ShouldQueue
                 'status' => $data->status,
             ]);
         } catch (RequestException $e) {
-            $status = $e->response?->status();
-            $error = $e->response?->json('error') ?? [];
+            $status = $e->response->status();
+            $error = $e->response->json('error') ?? [];
             $code = $error['code'] ?? null;
 
             // Retryable: temporary rate limits, concurrency limits, or 503 overload
             if (in_array($code, ['rate_limit_exceeded', 'concurrency_limit_exceeded', 'overloaded'], true) || $status === 503) {
-                $retryAfter = max(2, (int) $e->response?->header('Retry-After'));
+                $retryAfter = max(2, (int) $e->response->header('Retry-After'));
 
                 // Add exponential jitter on top of Retry-After
                 $this->release($retryAfter * $this->attempts());

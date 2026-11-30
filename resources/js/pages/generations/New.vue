@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, useForm, Link } from '@inertiajs/vue3';
 import { create } from '@/routes/generations';
 import { Button } from '@/components/ui/button';
 import { CircleX, Trash, ArrowUpIcon, PlusIcon } from '@lucide/vue';
@@ -15,6 +15,7 @@ import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { computed, onMounted, ref, watch } from 'vue';
 import { useFormat } from '@/composables/useFormat';
+import { index as creditsIndex } from '@/routes/credits';
 
 const { currencyFormat, numberFormat } = useFormat();
 
@@ -29,6 +30,10 @@ defineOptions({
     },
     inheritAttrs: false
 });
+
+const props = defineProps<{
+    availableCredits: number;
+}>();
 
 const pricing = {
     "object": "pricing",
@@ -83,6 +88,7 @@ interface GenerationForm {
     quality: Quality;
     idempotency_key: string;
     referenceImages: { id: string, value: string }[];
+    credits?: number;
 }
 
 const sizeOptions: { label: string, value: Size }[] = [
@@ -129,8 +135,23 @@ const form = useForm<GenerationForm>({
     referenceImages: []
 })
 
+const hasInsufficientCredits = computed(() => {
+    return estimatedCost.value > props.availableCredits;
+});
+
+const showCreditsAlert = computed(() => {
+    return hasInsufficientCredits.value || Boolean(form.errors.credits);
+});
+
+const creditsErrorMessage = computed(() => {
+    return form.errors.credits
+        ?? `Insufficient credits (${currencyFormat(props.availableCredits)} available).`;
+});
+
 const characterLimit = computed(() => maxPromptLength - form.prompt.length)
-const disableSubmitButton = computed(() => form.prompt.trim() === '' || characterLimit.value <= 0)
+const disableSubmitButton = computed(() =>
+    form.prompt.trim() === '' || characterLimit.value <= 0 || hasInsufficientCredits.value
+)
 const characterLimitClass = computed(() => {
     if (characterLimit.value < 100) {
         return 'text-red-500'
@@ -150,6 +171,10 @@ function getReasoningTokens(quality: ReasoningQuality, size: ReasoningLevel): nu
 }
 
 const estimateCost = () => {
+    if (form.errors.credits) {
+        form.clearErrors('credits');
+    }
+
     const trimmedPrompt = form.prompt.trim()
     if (trimmedPrompt === '') {
         estimatedCost.value = 0
@@ -228,8 +253,8 @@ onMounted(() => {
     <div class="flex h-full items-center justify-center flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
 
         <div class="text-2xl font-semibold">Wanna create an image?</div>
-        <div class="w-full sm:w-md xl:w-2xl">
-            <InputGroup>
+        <div class="w-full sm:w-md xl:w-2xl flex flex-col gap-2">
+            <InputGroup :class="{ 'border-destructive': showCreditsAlert }">
                 <InputGroupTextarea v-model="form.prompt" placeholder="Describe the image..." @input="estimateCost"
                     :maxlength="maxPromptLength" />
                 <InputGroupAddon align="block-end" class="flex flex-col">
@@ -277,15 +302,33 @@ onMounted(() => {
                                 Est. cost: {{ currencyFormat(estimatedCost) }}
                             </InputGroupText>
                             <Separator orientation="vertical" class="!h-4" />
-                            <InputGroupButton variant="default" class="rounded-full bg-green-500" size="icon-xs"
-                                :disabled="disableSubmitButton" @click="submit">
-                                <ArrowUpIcon class="size-4" />
-                                <span class="sr-only">Send</span>
-                            </InputGroupButton>
+                            <Tooltip>
+                                <TooltipTrigger as-child>
+                                    <InputGroupButton variant="default" class="rounded-full bg-green-500" size="icon-xs"
+                                        :disabled="disableSubmitButton" @click="submit">
+                                        <ArrowUpIcon class="size-4" />
+                                        <span class="sr-only">Send</span>
+                                    </InputGroupButton>
+                                </TooltipTrigger>
+                                <TooltipContent v-if="hasInsufficientCredits">
+                                    <p>Insufficient credits</p>
+                                </TooltipContent>
+                            </Tooltip>
                         </div>
                     </div>
                 </InputGroupAddon>
             </InputGroup>
+
+            <!-- Insufficient Credits Alert & Top-up Link -->
+            <div v-if="showCreditsAlert"
+                class="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <span>
+                    Insufficient credits ({{ currencyFormat(availableCredits) }} available).
+                </span>
+                <Link :href="creditsIndex().url" class="font-semibold underline underline-offset-4 hover:opacity-80">
+                    Purchase more credits
+                </Link>
+            </div>
         </div>
 
         <div v-if="form.referenceImages.length > 0"

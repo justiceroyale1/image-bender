@@ -47,6 +47,17 @@ final readonly class UsageBucketData implements JsonSerializable
         );
     }
 
+    /**
+     * @return array{
+     *     date?: string,
+     *     generations: int,
+     *     input_text_tokens: int,
+     *     input_image_tokens: int,
+     *     output_tokens: int,
+     *     reasoning_tokens: int,
+     *     billed_usd: string
+     * }
+     */
     public function toArray(): array
     {
         return array_filter([
@@ -60,6 +71,17 @@ final readonly class UsageBucketData implements JsonSerializable
         ], fn (mixed $value): bool => $value !== null);
     }
 
+    /**
+     * @return array{
+     *     date?: string,
+     *     generations: int,
+     *     input_text_tokens: int,
+     *     input_image_tokens: int,
+     *     output_tokens: int,
+     *     reasoning_tokens: int,
+     *     billed_usd: string
+     * }
+     */
     public function jsonSerialize(): array
     {
         return $this->toArray();
@@ -68,7 +90,7 @@ final readonly class UsageBucketData implements JsonSerializable
     private function multiplyUsd(string $costUsd, string $multiplier): string
     {
         if (function_exists('bcmul')) {
-            return bcmul($costUsd, $multiplier, 9);
+            return bcmul(to_numeric_string($costUsd), to_numeric_string($multiplier), 9);
         }
 
         // Exact integer nanodollar fallback for 1.25 (25% markup = * 5 / 4)

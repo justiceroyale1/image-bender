@@ -11,4 +11,5 @@ return [
         'AI_IMAGE_STORAGE_DISK',
         env('APP_ENV') === 'production' ? 's3' : 'public'
     ),
+    'markup_multiplier' => (float) env('AI_IMAGE_MARKUP_MULTIPLIER', 1.25),
 ];

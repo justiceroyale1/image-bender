@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ImageGeneration\CreateNewImageGeneration;
+use App\Contracts\ImageGenerator;
 use App\Data\ImageGeneration\NewImageGenerationData;
+use App\Exceptions\Credits\InsufficientCreditsException;
 use App\Http\Requests\StoreImageGenerationRequest;
 use App\Http\Resources\ImageGenerationResource;
 use App\Models\ImageGeneration;
@@ -25,13 +27,16 @@ class ImageGenerationController extends Controller implements HasMiddleware
         ];
     }
 
-    public function store(StoreImageGenerationRequest $request, CreateNewImageGeneration $action): RedirectResponse
+    public function store(StoreImageGenerationRequest $request, CreateNewImageGeneration $action, ImageGenerator $generator): RedirectResponse
     {
-        $newImageGenerationDto = NewImageGenerationData::fromRequest($request);
+        try {
+            $newImageGenerationDto = NewImageGenerationData::fromRequest($request, $generator);
+            $generation = $action->execute($newImageGenerationDto);
 
-        $generation = $action->execute($newImageGenerationDto);
-
-        return to_route('generations.show', $generation->ulid);
+            return to_route('generations.show', $generation->ulid);
+        } catch (InsufficientCreditsException $e) {
+            return back()->withErrors(['credits' => $e->getMessage()]);
+        }
     }
 
     public function show(ImageGeneration $generation): Response
